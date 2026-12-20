@@ -1,11 +1,15 @@
 package block
 
-import "github.com/gotracker/goaudiofile/internal/util"
+import (
+	"encoding/binary"
+
+	"github.com/gotracker/goaudiofile/internal/util"
+)
 
 type FXPluginType [4]byte
 
 var (
-	PluginTypeVST = FXPluginType{'P', 's', 't', 'V'}
+	PluginTypeVST = FXPluginType{'P', 't', 's', 'V'}
 	PluginTypeDMO = FXPluginType{'O', 'M', 'X', 'D'}
 )
 
@@ -54,3 +58,31 @@ func (b *FX) FourCC() uint32 {
 func (b *FX) Length() int {
 	return b.blockBase.Length()
 }
+
+func (b *FX) ShellPluginID() uint32 {
+	return binary.LittleEndian.Uint32(b.Reserved10[:4])
+}
+
+func (id BlockIdent) PluginSlot() (int, bool) {
+	if id[0] != 'F' || id[2] < '0' || id[2] > '9' || id[3] < '0' || id[3] > '9' {
+		return 0, false
+	}
+
+	switch id[1] {
+	case 'X':
+		slot := int(id[2]-'0')*10 + int(id[3]-'0')
+		return slot, slot < 250
+	case '1', '2':
+		slot := int(id[2]-'0')*10 + int(id[3]-'0') + int(id[1]-'0')*100
+		return slot, slot < 250
+	}
+
+	return 0, false
+}
+
+type ChannelFX struct {
+	blockBase
+	Slots []uint32
+}
+
+func (b *ChannelFX) ChannelPlugins() []uint32 { return b.Slots }

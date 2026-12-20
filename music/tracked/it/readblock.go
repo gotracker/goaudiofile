@@ -10,24 +10,40 @@ import (
 
 func readBlock(data []byte, ptr ParaPointer, cmwt uint16) (block.Block, error) {
 	ofs := ptr.Offset()
-	if ofs > len(data)-4 {
+	if ofs < 0 || ofs > len(data)-8 {
 		return nil, io.EOF
 	}
-	r := bytes.NewBuffer(data[ofs:])
 
-	var blockID uint32
-	if err := binary.Read(r, binary.BigEndian, &blockID); err != nil {
-		return nil, err
+	id := block.BlockIdent(data[ofs : ofs+4])
+	size := binary.LittleEndian.Uint32(data[ofs+4:])
+	if uint64(size) > uint64(len(data)-ofs-8) {
+		return nil, io.ErrUnexpectedEOF
 	}
 
-	switch {
-	case blockID == 0x504E414D: // PNAM
+	data = data[:ofs+8+int(size)]
+	switch string(id[:]) {
+	case "IMPI", "IMPS", "XTPM", "STPM":
+		return nil, io.EOF
+	case "PNAM":
 		return readBlockPNAM(data, ptr, cmwt)
-	case blockID>>16 == 0x4658: // FX__
-		return readBlockFX00(data, ptr, cmwt)
-	default:
-		return readBlockUnknown(data, ptr, cmwt)
+	case "CHFX":
+		var channels block.ChannelFX
+		channels.Identifier, channels.BlockLen = id, size
+		channels.Slots = make([]uint32, min(size/4, 64))
+		if err := binary.Read(bytes.NewReader(data[ofs+8:]), binary.LittleEndian, channels.Slots); err != nil {
+			return nil, err
+		}
+
+		return &channels, nil
 	}
+
+	if _, ok := id.PluginSlot(); ok && size >= 132 {
+		if fx, err := readBlockFX00(data, ptr, cmwt); err == nil {
+			return fx, nil
+		}
+	}
+
+	return readBlockUnknown(data, ptr, cmwt)
 }
 
 func readBlockPNAM(data []byte, ptr ParaPointer, cmwt uint16) (block.Block, error) {
@@ -52,13 +68,16 @@ func readBlockPNAM(data []byte, ptr ParaPointer, cmwt uint16) (block.Block, erro
 		if nlen > cNameLen {
 			nlen = cNameLen
 		}
+
 		n := make([]byte, nlen)
 		if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
 			return nil, err
 		}
+
 		for len(n) < cNameLen {
 			n = append(n, 0)
 		}
+
 		copy(nam[:], n)
 		p.Name = append(p.Name, nam)
 		pos += uint32(nlen)
@@ -123,6 +142,10 @@ func readBlockFX00(data []byte, ptr ParaPointer, cmwt uint16) (block.Block, erro
 
 	if err := binary.Read(r, binary.LittleEndian, &p.DataLength); err != nil {
 		return nil, err
+	}
+
+	if uint64(p.DataLength) > uint64(r.Len()) {
+		return nil, io.ErrUnexpectedEOF
 	}
 
 	p.Data = make([]byte, int(p.DataLength))

@@ -121,13 +121,22 @@ func readS3MSample(data []byte, ptr ParaPointer) (*SCRSFull, error) {
 		if si.Flags.IsStereo() {
 			numChannels = 2
 		}
+
 		bitsPerSample := 8
 		if si.Flags.Is16BitSample() {
 			bitsPerSample = 16
 		}
+
 		filePos := si.MemSeg.Offset()
-		dataLen := int(si.Length.Lo) * numChannels * bitsPerSample / 8
-		s.Sample = data[filePos : filePos+dataLen]
+		frames := uint64(si.Length.Hi)<<16 | uint64(si.Length.Lo)
+		if frames != 0 {
+			dataLen := frames * uint64(numChannels*bitsPerSample/8)
+			if filePos > len(data) || dataLen > uint64(len(data)-filePos) {
+				return nil, io.ErrUnexpectedEOF
+			}
+
+			s.Sample = data[filePos : filePos+int(dataLen)]
+		}
 
 	default:
 		// do nothing

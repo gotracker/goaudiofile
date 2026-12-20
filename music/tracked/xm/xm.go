@@ -24,6 +24,13 @@ func Read(r io.Reader) (*File, error) {
 		Head: *xmh,
 	}
 
+	legacy := xmh.VersionNumber == 0x0102 || xmh.VersionNumber == 0x0103
+	if legacy {
+		if err := f.readInstruments(r, true); err != nil {
+			return nil, err
+		}
+	}
+
 	for i := uint16(0); i < xmh.NumPatterns; i++ {
 		p := Pattern{}
 
@@ -48,16 +55,36 @@ func Read(r io.Reader) (*File, error) {
 		f.Patterns = append(f.Patterns, p)
 	}
 
-	for i := uint16(0); i < xmh.NumInstruments; i++ {
+	if legacy {
+		for idx := range f.Instruments {
+			if err := f.Instruments[idx].readSamples(r); err != nil {
+				return nil, err
+			}
+		}
+	} else if err := f.readInstruments(r, false); err != nil {
+		return nil, err
+	}
+
+	return &f, nil
+}
+
+func (f *File) readInstruments(r io.Reader, deferSamples bool) error {
+	for idx := uint16(0); idx < f.Head.NumInstruments; idx++ {
 		ih, err := readInstrumentHeader(r)
 		if err != nil {
-			return nil, err
+			return err
+		}
+
+		if !deferSamples {
+			if err := ih.readSamples(r); err != nil {
+				return err
+			}
 		}
 
 		f.Instruments = append(f.Instruments, *ih)
 	}
 
-	return &f, err
+	return nil
 }
 
 // Pattern is an XM internal file representation and converted/unpacked pattern set

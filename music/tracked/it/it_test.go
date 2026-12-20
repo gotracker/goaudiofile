@@ -92,6 +92,29 @@ func TestSavedVersion(t *testing.T) {
 	}
 }
 
+func TestSavedVersionAfterInstrument(t *testing.T) {
+	const version = uint32(0x01300600)
+	head := ModuleHeader{IMPM: [4]byte{'I', 'M', 'P', 'M'}, TrackerCompatVersion: 0x0200, InstrumentCount: 1}
+	ptr := ParaPointer32(binary.Size(head) + 4)
+	instrument := [554]byte{'I', 'M', 'P', 'I'}
+	songFields := moduleBytes(t, []byte("STPMVWSL"), uint16(4), version)
+	instrumentFields := moduleBytes(t, []byte("XTPM...R"), uint16(2), uint16(1))
+	for _, prefix := range [][]byte{nil, instrumentFields} {
+		raw := moduleBytes(t, head, ptr, instrument, prefix, songFields)
+		file, err := Read(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := file.LastSavedVersion(); got != version {
+			t.Errorf("instrument fields %t: got %08x, want %08x",
+				len(prefix) != 0,
+				got,
+				version)
+		}
+	}
+}
+
 func TestPluginChunks(t *testing.T) {
 	chunk := func(tag string, payload []byte) []byte {
 		return moduleBytes(t, []byte(tag), uint32(len(payload)), payload)

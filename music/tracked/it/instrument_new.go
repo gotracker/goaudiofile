@@ -30,6 +30,7 @@ type IMPIInstrument struct {
 	VolumeEnvelope         Envelope
 	PanningEnvelope        Envelope
 	PitchEnvelope          Envelope
+	Reserved226            [4]byte
 }
 
 // GetName returns a string representation of the data stored in the Name field

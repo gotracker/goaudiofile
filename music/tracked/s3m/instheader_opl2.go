@@ -36,9 +36,9 @@ func (k OPL2KSL) Attenuation() float64 {
 	case 0x00:
 		return 0
 	case 0x01:
-		return 1.5
-	case 0x02:
 		return 3
+	case 0x02:
+		return 1.5
 	case 0x03:
 		return 6
 	default:
@@ -163,10 +163,7 @@ func (o *OPL2Specs) ModulatorFrequencyMultiplier() OPL2Multiple {
 // Attenuates the output level of the operators towards higher pitch by the given amount
 // (disabled, 1.5 dB / octave, 3 dB / octave, 6 dB / octave).
 func (o *OPL2Specs) ModulatorKeyScaleLevel() OPL2KSL {
-	v := o.Modulat1
-	bit0 := (v & 0x80) >> 7
-	bit1 := (v & 0x40) >> 6
-	return OPL2KSL((bit1 << 1) | bit0)
+	return OPL2KSL(o.Modulat1 >> 6)
 }
 
 // ModulatorVolume returns the modulator's volume
@@ -245,10 +242,7 @@ func (o *OPL2Specs) CarrierFrequencyMultiplier() OPL2Multiple {
 // Attenuates the output level of the operators towards higher pitch by the given amount
 // (disabled, 1.5 dB / octave, 3 dB / octave, 6 dB / octave).
 func (o *OPL2Specs) CarrierKeyScaleLevel() OPL2KSL {
-	v := o.Carrier1
-	bit0 := (v & 0x80) >> 7
-	bit1 := (v & 0x40) >> 6
-	return OPL2KSL((bit1 << 1) | bit0)
+	return OPL2KSL(o.Carrier1 >> 6)
 }
 
 // CarrierVolume returns the carrier's volume

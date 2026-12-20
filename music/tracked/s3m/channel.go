@@ -52,6 +52,8 @@ const (
 	ChannelIDOPL2Melody7
 	// ChannelIDOPL2Melody8 is the Adlib/OPL2 Melody Channel 8
 	ChannelIDOPL2Melody8
+	// ChannelIDOPL2Melody9 is the Adlib/OPL2 Melody Channel 9
+	ChannelIDOPL2Melody9
 	// ChannelIDOPL2Drums1 is the Adlib/OPL2 Drums Channel 1
 	ChannelIDOPL2Drums1
 	// ChannelIDOPL2Drums2 is the Adlib/OPL2 Drums Channel 2
@@ -93,7 +95,7 @@ func (c ChannelID) GetChannelCategory() ChannelCategory {
 		return ChannelCategoryPCMLeft
 	case c >= ChannelIDR1 && c <= ChannelIDR8:
 		return ChannelCategoryPCMRight
-	case c >= ChannelIDOPL2Melody1 && c <= ChannelIDOPL2Melody8:
+	case c >= ChannelIDOPL2Melody1 && c <= ChannelIDOPL2Melody9:
 		return ChannelCategoryOPL2Melody
 	case c >= ChannelIDOPL2Drums1 && c <= ChannelIDOPL2Drums8:
 		return ChannelCategoryOPL2Drums
@@ -141,6 +143,7 @@ func MakeChannelSetting(enabled bool, cat ChannelCategory, idx int) ChannelSetti
 	if !enabled {
 		cs = cs | ChannelSettingDisabled
 	}
+
 	switch cat {
 	case ChannelCategoryPCMLeft:
 		cs = cs | ChannelSetting(ChannelIDL1)
@@ -149,11 +152,14 @@ func MakeChannelSetting(enabled bool, cat ChannelCategory, idx int) ChannelSetti
 		cs = cs | ChannelSetting(ChannelIDR1)
 		cs |= ChannelSetting(idx & 0x07)
 	case ChannelCategoryOPL2Melody:
-		cs = cs | ChannelSetting(ChannelIDOPL2Melody1)
-		cs |= ChannelSetting(idx & 0x07)
+		if idx == 8 {
+			cs |= ChannelSetting(ChannelIDOPL2Melody9)
+		} else {
+			cs |= ChannelSetting(ChannelIDOPL2Melody1) + ChannelSetting(idx&7)
+		}
+
 	case ChannelCategoryOPL2Drums:
-		cs = cs | ChannelSetting(ChannelIDOPL2Drums1)
-		cs |= ChannelSetting(idx & 0x07)
+		cs |= ChannelSetting(ChannelIDOPL2Drums1) + ChannelSetting(idx&7)
 	}
 	return cs
 }

@@ -3,6 +3,7 @@ package it
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 
 	"github.com/gotracker/goaudiofile/internal/util"
 )
@@ -53,13 +54,47 @@ func readIMPS(data []byte, ptr ParaPointer, cmwt uint16) (*Sample, error) {
 	return &sample, nil
 }
 
-func readSampleData(data []byte, ptr ParaPointer, cmwt uint16, out []byte) error {
-	ofs := ptr.Offset()
-	r := bytes.NewBuffer(data[ofs:])
-
-	if _, err := r.Read(out); err != nil {
-		return err
+func readSampleData(data []byte, header Sample) ([]byte, error) {
+	start := header.SamplePointer.Offset()
+	if start < 0 || start > len(data) {
+		return nil, io.ErrUnexpectedEOF
 	}
 
-	return nil
+	width, channels := 1, 1
+	if header.Flags.Is16Bit() {
+		width = 2
+	}
+
+	if header.Flags.IsStereo() {
+		channels = 2
+	}
+
+	if !header.Flags.IsCompressed() {
+		size := uint64(header.Length) * uint64(width*channels)
+		if size > uint64(len(data)-start) {
+			return nil, io.ErrUnexpectedEOF
+		}
+
+		return bytes.Clone(data[start : start+int(size)]), nil
+	}
+
+	end := start
+	blockFrames := uint32(0x8000 / width)
+	for channel := 0; channel < channels; channel++ {
+		for left := header.Length; left > 0; left -= min(left, blockFrames) {
+			if len(data)-end < 2 {
+				return nil, io.ErrUnexpectedEOF
+			}
+
+			size := int(binary.LittleEndian.Uint16(data[end:]))
+			end += 2
+			if size == 0 || size > len(data)-end {
+				return nil, ErrInvalidFileFormat
+			}
+
+			end += size
+		}
+	}
+
+	return bytes.Clone(data[start:end]), nil
 }

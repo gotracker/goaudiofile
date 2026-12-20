@@ -382,24 +382,50 @@ func readInstrumentHeader(r io.Reader) (*InstrumentHeader, error) {
 			return nil, err
 		}
 
-		s.SampleData = make([]uint8, int(s.Length))
-
 		ih.Samples = append(ih.Samples, s)
 	}
 
-	for _, s := range ih.Samples {
-		if err := binary.Read(r, binary.LittleEndian, &s.SampleData); err != nil {
-			return nil, err
+	return ih, nil
+}
+
+func (ih *InstrumentHeader) readSamples(r io.Reader) error {
+	for idx := range ih.Samples {
+		s := &ih.Samples[idx]
+		data, err := io.ReadAll(io.LimitReader(r, int64(s.Length)))
+		if err != nil {
+			return err
 		}
 
-		// convert the sample in the background
-		if (s.Flags & SampleFlag16Bit) != 0 {
-			convertSample16Bit(s.SampleData)
-		} else {
-			convertSample8Bit(s.SampleData)
+		if uint32(len(data)) != s.Length {
+			return io.ErrUnexpectedEOF
+		}
+
+		channels, width := 1, 1
+		if s.Flags.IsStereo() {
+			channels = 2
+		}
+
+		if s.Flags.Is16Bit() {
+			width = 2
+		}
+
+		if len(data)%(channels*width) != 0 {
+			return errors.New("incomplete XM sample frame")
+		}
+
+		s.SampleData = data
+		planeSize := len(data) / channels
+		for channel := 0; channel < channels; channel++ {
+			plane := data[channel*planeSize : (channel+1)*planeSize]
+			if width == 2 {
+				convertSample16Bit(plane)
+			} else {
+				convertSample8Bit(plane)
+			}
 		}
 	}
-	return ih, nil
+
+	return nil
 }
 
 func convertSample8Bit(data []uint8) {
